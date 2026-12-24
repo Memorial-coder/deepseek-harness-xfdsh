@@ -21,10 +21,11 @@ import type {
   CredentialRef, ResolvedCredential,
 } from '@deepseek-ai/dsh-credentials'
 
-const { mockConnect, mockClose, mockListTools, MockClient, MockTransport, instances, transportConfigs } = vi.hoisted(() => {
+const { mockConnect, mockClose, mockListTools, MockClient, MockTransport, instances, transportConfigs, setServerInstructions } = vi.hoisted(() => {
   const mockConnect = vi.fn<() => Promise<void>>()
   const mockClose = vi.fn<() => Promise<void>>()
   const mockListTools = vi.fn<(_params?: Record<string, unknown>) => Promise<unknown>>()
+  let serverInstructions: string | undefined
   const mockRequest = vi.fn(async (
     request: { method: string; params?: Record<string, unknown> },
   ): Promise<unknown> => {
@@ -52,14 +53,17 @@ const { mockConnect, mockClose, mockListTools, MockClient, MockTransport, instan
     request = mockRequest
     listTools = mockListTools
     getServerCapabilities = () => ({ tools: {} })
-    getInstructions(): string | undefined { return undefined }
+    getInstructions(): string | undefined { return serverInstructions }
     listResources = async () => ({ resources: [] })
     getServerVersion = (): { name: string; version: string } => ({ name: 'fixture', version: '1.0.0' })
     constructor() { instances.push(this) }
   }
   const instances: MockClient[] = []
   const transportConfigs: Array<Record<string, unknown>> = []
-  return { mockConnect, mockClose, mockListTools, MockClient, MockTransport, instances, transportConfigs }
+  return {
+    mockConnect, mockClose, mockListTools, MockClient, MockTransport, instances, transportConfigs,
+    setServerInstructions: (value: string | undefined): void => { serverInstructions = value },
+  }
 })
 
 vi.mock('@modelcontextprotocol/client/stdio', () => ({
@@ -198,6 +202,7 @@ describe('mcp-manager', () => {
       await this.transport?.close()
     })
     mockListTools.mockResolvedValue(listing('remote'))
+    setServerInstructions(undefined)
   })
 
   it('requires OAuth configuration and a credential provider for explicit operations', async () => {
@@ -222,6 +227,15 @@ describe('mcp-manager', () => {
       configured: true,
       status: { state: 'connected', toolCount: 1, connectedAt: anyNumber },
     }])
+  })
+
+  it('forwards maxInstructionBytes so a server with oversized instructions connects', async () => {
+    setServerInstructions('x'.repeat(40_000))
+    const { manager } = await mountWorld({
+      withSettings: false,
+      managerConfig: { servers: { long: stdioEntry({ maxInstructionBytes: 65_536, reconnect: { enabled: false } }) } },
+    })
+    await waitForState(manager, 'long', 'connected')
   })
 
   it('mounts servers from the settings user layer and reports them configured', async () => {
@@ -1238,6 +1252,7 @@ describe('entry schema bounds', () => {
   it.each([
     [{ startupTimeoutMs: 0 }],
     [{ startupTimeoutMs: -5 }],
+    [{ maxInstructionBytes: 0 }],
   ])('refuses %j at the write instead of at mount', (patch) => {
     expect(() => {
       McpServerManager.Config({ servers: { a: { transport: 'stdio', command: 'echo', ...patch } } })

@@ -37,6 +37,8 @@ export interface McpManagedServerEntry {
   enabled: boolean
   /** Per-tool-call timeout override in milliseconds; omission uses the mcp-client default. */
   toolCallTimeoutMs?: number
+  /** Maximum UTF-8 bytes of server instructions including attribution; omission uses the mcp-client default. */
+  maxInstructionBytes?: number
   /** Per-attempt startup budget in milliseconds; the manager schema defaults to 30000. */
   startupTimeoutMs: number
   /** Cleanup budget override in milliseconds; omission uses the mcp-client default. */
@@ -70,6 +72,7 @@ export const ServerEntrySchema = z.object({
   headers: z.dict(String).default({}),
   enabled: z.boolean().default(true),
   toolCallTimeoutMs: z.number(),
+  maxInstructionBytes: z.number().step(1).min(1),
   startupTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(30_000),
   closeTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
   reconnect: z.any(),

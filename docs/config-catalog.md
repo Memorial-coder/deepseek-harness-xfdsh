@@ -3738,6 +3738,8 @@ export interface McpManagedServerEntry {
   enabled: boolean
   /** Per-tool-call timeout override in milliseconds; omission uses the mcp-client default. */
   toolCallTimeoutMs?: number
+  /** Maximum UTF-8 bytes of server instructions including attribution; omission uses the mcp-client default. */
+  maxInstructionBytes?: number
   /** Per-attempt startup budget in milliseconds; the manager schema defaults to 30000. */
   startupTimeoutMs: number
   /** Cleanup budget override in milliseconds; omission uses the mcp-client default. */
